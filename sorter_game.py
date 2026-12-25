@@ -54,7 +54,6 @@ class ToySorterGame:
         self.timer = TIME_LIMIT
         self.time_limit = TIME_LIMIT
 
-        # 時間制限つきの効果タイマー（秒）
         self.reverse_timer = 0.0
         self.slow_timer = 0.0
 
@@ -82,7 +81,7 @@ class ToySorterGame:
 
     def _create_random_item(self):
         kinds = ["BLUE_BALL", "RED_BALL", "SQUARE", "TRASH", "MYSTERY"]
-        weights = [28, 28, 18, 12, 14]  # 特殊アイテムは14%の確率
+        weights = [28, 28, 18, 12, 14]
         chosen = random.choices(kinds, weights=weights, k=1)[0]
         return Item(chosen)
 
@@ -130,7 +129,6 @@ class ToySorterGame:
             self.cleared_count += 1
 
             if self.current_item.kind == "MYSTERY":
-                # 50%の確率で「スロー(7秒)」か「反転＆2倍(10秒)」を発動
                 if random.random() < 0.5:
                     self.slow_timer = SLOW_DURATION
                     self.feedback_text = f"+{points}点！ スロー発動！(7秒)"
@@ -191,26 +189,38 @@ def draw_heart(screen, x, y, size, color):
 def draw_background_and_conveyor(screen, game, font_sm):
     cx = WIDTH // 2
 
+    # 背景色（反転中は濃い紫にして一目でわかるように）
     if game.flash_timer > 0:
         screen.fill((110, 25, 35))
     elif game.state == "PLAYING" and game.is_reversed:
-        screen.fill(BG_REVERSED)
+        screen.fill((62, 18, 78))
     else:
         screen.fill(BG_DARK)
 
-    # 効果切れ間近（残り1.5秒以下）の画面枠点滅
+    # 反転中は左右の背景に大きく透かし文字「反転中！」を表示
+    if game.state == "PLAYING" and game.is_reversed:
+        wm_col = (120, 50, 145)
+        wm_surf = font_sm.render("※ 上下左右 反転中 ※", True, wm_col)
+        screen.blit(wm_surf, wm_surf.get_rect(center=(125, 220)))
+        screen.blit(wm_surf, wm_surf.get_rect(center=(WIDTH - 125, 220)))
+
+        # コンベアーの両端に反転警告の矢印マーク（⇄ / ⇅）
+        arrow_surf = font_sm.render("⇄  ⇅  REVERSE  ⇅  ⇄", True, PURPLE)
+        screen.blit(arrow_surf, arrow_surf.get_rect(center=(cx, 310)))
+
+    # 画面枠の演出（反転中・スロー中）
     if game.state == "PLAYING":
-        if game.is_slowed:
-            is_ending = game.slow_timer <= 1.5
-            blink_on = (int(game.slow_timer * 8) % 2 == 0)
-            if not is_ending or blink_on:
-                border_col = YELLOW if is_ending else CYAN
-                pygame.draw.rect(screen, border_col, (4, 4, WIDTH - 8, HEIGHT - 8), width=6)
-        elif game.is_reversed:
+        if game.is_reversed:
             is_ending = game.reverse_timer <= 1.5
             blink_on = (int(game.reverse_timer * 8) % 2 == 0)
             if not is_ending or blink_on:
                 border_col = YELLOW if is_ending else PURPLE
+                pygame.draw.rect(screen, border_col, (4, 4, WIDTH - 8, HEIGHT - 8), width=10)
+        elif game.is_slowed:
+            is_ending = game.slow_timer <= 1.5
+            blink_on = (int(game.slow_timer * 8) % 2 == 0)
+            if not is_ending or blink_on:
+                border_col = YELLOW if is_ending else CYAN
                 pygame.draw.rect(screen, border_col, (4, 4, WIDTH - 8, HEIGHT - 8), width=6)
 
     for x in range(0, WIDTH, 40):
@@ -223,7 +233,9 @@ def draw_background_and_conveyor(screen, game, font_sm):
         (cx - 55, 110), (cx + 55, 110),
         (cx + 150, 490), (cx - 150, 490),
     ]
-    pygame.draw.polygon(screen, BELT_COLOR, belt_points)
+    belt_bg = (78, 52, 92) if (game.state == "PLAYING" and game.is_reversed) else BELT_COLOR
+    belt_ln = (135, 80, 165) if (game.state == "PLAYING" and game.is_reversed) else BELT_LINE
+    pygame.draw.polygon(screen, belt_bg, belt_points)
     pygame.draw.polygon(screen, (90, 85, 80), belt_points, width=4)
 
     steps = 10
@@ -232,27 +244,24 @@ def draw_background_and_conveyor(screen, game, font_sm):
         p = t * t
         y = int(110 + p * (490 - 110))
         half_w = int(55 + p * (150 - 55))
-        pygame.draw.line(screen, BELT_LINE, (cx - half_w, y), (cx + half_w, y), 3)
+        pygame.draw.line(screen, belt_ln, (cx - half_w, y), (cx + half_w, y), 3)
 
     pygame.draw.line(screen, YELLOW, (cx - 140, 420), (cx + 140, 420), 4)
 
-    rev = game.is_reversed
-    left_lbl = "← 青" if rev else "← 赤"
-    right_lbl = "赤 →" if rev else "青 →"
-    up_lbl = "↓ ゴミ/特殊" if rev else "↑ ゴミ/特殊"
-    down_lbl = "↑ 回避" if rev else "↓ 回避"
-
-    left_col = BLUE if rev else RED
-    right_col = RED if rev else BLUE
+    # ガイド表示は反転中も入れ替えず、元の配置のまま固定！
+    left_lbl = "← 赤"
+    right_lbl = "青 →"
+    up_lbl = "↑ ゴミ/特殊"
+    down_lbl = "↓ 回避"
 
     pygame.draw.rect(screen, DARK_GRAY, (40, 350, 170, 110), border_radius=10)
-    pygame.draw.rect(screen, left_col, (40, 350, 170, 110), width=4, border_radius=10)
-    t = font_sm.render(left_lbl, True, left_col)
+    pygame.draw.rect(screen, RED, (40, 350, 170, 110), width=4, border_radius=10)
+    t = font_sm.render(left_lbl, True, RED)
     screen.blit(t, t.get_rect(center=(125, 405)))
 
     pygame.draw.rect(screen, DARK_GRAY, (WIDTH - 210, 350, 170, 110), border_radius=10)
-    pygame.draw.rect(screen, right_col, (WIDTH - 210, 350, 170, 110), width=4, border_radius=10)
-    t = font_sm.render(right_lbl, True, right_col)
+    pygame.draw.rect(screen, BLUE, (WIDTH - 210, 350, 170, 110), width=4, border_radius=10)
+    t = font_sm.render(right_lbl, True, BLUE)
     screen.blit(t, t.get_rect(center=(WIDTH - 125, 405)))
 
     u_t = font_sm.render(up_lbl, True, GREEN)
@@ -284,7 +293,6 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
         pygame.draw.line(screen, GREEN, (cx - r // 2, cy - r // 2), (cx + r // 2, cy + r // 2), max(2, int(5 * scale)))
         pygame.draw.line(screen, GREEN, (cx + r // 2, cy - r // 2), (cx - r // 2, cy + r // 2), max(2, int(5 * scale)))
     elif item.kind == "MYSTERY":
-        # 特殊アイテム（紫のひし形＋？マーク）
         d = int(46 * scale)
         pts = [(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)]
         pygame.draw.polygon(screen, PURPLE, pts)
