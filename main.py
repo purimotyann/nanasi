@@ -1,18 +1,37 @@
 import sys
 import pygame
-from settings import WIDTH, HEIGHT, FPS, TIME_LIMIT, BG_DARK, BG_REVERSED, WHITE, RED, BLUE, GREEN, YELLOW, ORANGE, PURPLE, GRAY, MAX_LIFE
-from sorter_game import ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart
+from settings import (
+    WIDTH, HEIGHT, FPS, TIME_LIMIT, MAX_LIFE,
+    WHITE, RED, BLUE, GREEN, YELLOW, PURPLE, GRAY
+)
+from sorter_game import (
+    ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart
+)
+
+
+def get_jp_font(size):
+    """OSに応じた日本語フォントを自動取得（文字化け対策）"""
+    candidates = [
+        "meiryo", "yu gothic", "msgothic",         # Windows
+        "hiragino sans", "hiragino kaku gothic",  # Mac
+        "noto sans cjk jp", "ipagothic"           # Linux
+    ]
+    for name in candidates:
+        matched = pygame.font.match_font(name)
+        if matched:
+            return pygame.font.Font(matched, size)
+    return pygame.font.SysFont(None, size)
 
 
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("TOY SCRAPYARD SORTER")
+    pygame.display.set_caption("おもちゃ廃棄場 仕分けゲーム")
     clock = pygame.time.Clock()
 
-    font_lg = pygame.font.SysFont(None, 68)
-    font_md = pygame.font.SysFont(None, 38)
-    font_sm = pygame.font.SysFont(None, 26)
+    font_lg = get_jp_font(48)
+    font_md = get_jp_font(28)
+    font_sm = get_jp_font(20)
 
     game = ToySorterGame()
 
@@ -31,49 +50,48 @@ def main():
 
         game.update(dt)
 
-        # 背景とコンベアー描画
         draw_background_and_conveyor(screen, game, font_sm)
 
         if game.state == "TITLE":
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 175))
+            overlay.fill((0, 0, 0, 185))
             screen.blit(overlay, (0, 0))
 
-            title = font_lg.render("TOY SCRAPYARD SORTER", True, YELLOW)
+            title = font_lg.render("おもちゃ廃棄場 仕分けゲーム", True, YELLOW)
             lines = [
-                ("BLUE Ball  : Press RIGHT (->)", BLUE),
-                ("RED Ball   : Press LEFT (<-)", RED),
-                ("GRAY Square: Press DOWN to DODGE", GRAY),
-                ("GREEN Trash: Press UP to Trash", GREEN),
-                ("PURPLE Tri : UP (Triggers 3-Turn FLIP!)", PURPLE),
-                (f"{MAX_LIFE} LIVES / Max {TIME_LIMIT}s per item", WHITE),
+                ("青い球体   ：右矢印キー（→）で右へ仕分け", BLUE),
+                ("赤い球体   ：左矢印キー（←）で左へ仕分け", RED),
+                ("四角形     ：下矢印キー（↓）で回避", GRAY),
+                ("緑のゴミ   ：上矢印キー（↑）でゴミ箱へ", GREEN),
+                ("紫の三角形 ：上（↑）※3問あいだ上下左右が反転！", PURPLE),
+                (f"ライフ {MAX_LIFE} ／ 1つあたり最大 {TIME_LIMIT} 秒", WHITE),
             ]
-            screen.blit(title, title.get_rect(center=(WIDTH // 2, 130)))
+            screen.blit(title, title.get_rect(center=(WIDTH // 2, 120)))
             for i, (txt, col) in enumerate(lines):
                 surf = font_sm.render(txt, True, col)
                 screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 220 + i * 38)))
 
-            start_txt = font_md.render("Press SPACE to Start", True, GREEN)
+            start_txt = font_md.render("SPACEキーを押してスタート", True, GREEN)
             screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 500)))
 
         elif game.state == "PLAYING":
-            score_surf = font_md.render(f"SCORE: {game.score}", True, WHITE)
-            screen.blit(score_surf, (25, 22))
+            score_surf = font_md.render(f"スコア: {game.score}", True, WHITE)
+            screen.blit(score_surf, (25, 20))
             for i in range(MAX_LIFE):
                 h_col = RED if i < game.life else (75, 70, 75)
                 draw_heart(screen, WIDTH - 140 + i * 48, 40, 30, h_col)
 
             if game.is_reversed:
-                rev_surf = font_md.render(f"REVERSED! ({game.reversed_count})", True, PURPLE)
+                rev_surf = font_md.render(f"操作反転中！ あと {game.reversed_count} 問", True, PURPLE)
                 screen.blit(rev_surf, rev_surf.get_rect(center=(WIDTH // 2, 42)))
 
-            # 次のアイテム（奥に小さく表示）
+            # 次のアイテム（奥）
             progress = 1.0 - max(0.0, game.timer / game.time_limit)
             next_y = int(130 + progress * 45)
             next_scale = 0.35 + progress * 0.15
             draw_item(screen, game.next_item, WIDTH // 2, next_y, next_scale, font_sm)
 
-            # 現在のアイテム（手前に迫ってくる）
+            # 現在のアイテム（手前）
             curr_y = int(175 + (progress ** 1.4) * (415 - 175))
             curr_scale = 0.55 + progress * 0.60
             draw_item(screen, game.current_item, WIDTH // 2, curr_y, curr_scale, font_sm)
@@ -93,13 +111,13 @@ def main():
 
         elif game.state == "GAMEOVER":
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 185))
+            overlay.fill((0, 0, 0, 190))
             screen.blit(overlay, (0, 0))
 
-            go = font_lg.render("GAME OVER", True, RED)
-            sc = font_lg.render(f"SCORE: {game.score}", True, WHITE)
-            bs = font_md.render(f"BEST: {game.best_score}", True, YELLOW)
-            rt = font_md.render("Press SPACE to Retry", True, GREEN)
+            go = font_lg.render("ゲームオーバー", True, RED)
+            sc = font_lg.render(f"スコア: {game.score}", True, WHITE)
+            bs = font_md.render(f"ハイスコア: {game.best_score}", True, YELLOW)
+            rt = font_md.render("SPACEキーでもう一度あそぶ", True, GREEN)
 
             screen.blit(go, go.get_rect(center=(WIDTH // 2, 170)))
             screen.blit(sc, sc.get_rect(center=(WIDTH // 2, 275)))
