@@ -16,7 +16,7 @@ class Item:
             "RED_BALL": pygame.K_LEFT,
             "SQUARE": pygame.K_DOWN,
             "TRASH": pygame.K_UP,
-            "TRIANGLE": pygame.K_UP,  # 三角形は「その他」扱いで上（反転トリガー）
+            "TRIANGLE": pygame.K_UP,
         }
 
     def get_required_key(self, is_reversed):
@@ -85,7 +85,7 @@ class ToySorterGame:
         self.time_limit = max(0.8, TIME_LIMIT - (self.score // 10) * 0.05)
         self.timer = self.time_limit
 
-    def _take_damage(self, reason="MISS!"):
+    def _take_damage(self, reason="ミス！"):
         self.life -= 1
         self.combo = 0
         self.feedback_text = reason
@@ -113,18 +113,18 @@ class ToySorterGame:
             self.combo += 1
             if self.current_item.kind == "TRIANGLE":
                 self.reversed_count = 3
-                self.feedback_text = "FLIPPED!! (3)"
+                self.feedback_text = "上下左右 反転！(3問)"
                 self.feedback_color = PURPLE
             else:
                 if self.reversed_count > 0:
                     self.reversed_count -= 1
-                self.feedback_text = f"GOOD! x{self.combo}" if self.combo >= 3 else "OK!"
+                self.feedback_text = f"連続成功！ x{self.combo}" if self.combo >= 3 else "OK!"
                 self.feedback_color = GREEN
 
             self.feedback_timer = 0.45
             self._advance_item()
         else:
-            self._take_damage("WRONG!")
+            self._take_damage("ちがうよ！")
 
     def update(self, dt):
         speed = 180 if self.state != "PLAYING" else (240 + self.score * 6)
@@ -138,7 +138,7 @@ class ToySorterGame:
         if self.state == "PLAYING":
             self.timer -= dt
             if self.timer <= 0:
-                self._take_damage("TIME UP!")
+                self._take_damage("時間切れ！")
 
 
 def draw_heart(screen, x, y, size, color):
@@ -187,10 +187,10 @@ def draw_background_and_conveyor(screen, game, font_sm):
     pygame.draw.line(screen, YELLOW, (cx - 140, 420), (cx + 140, 420), 4)
 
     rev = game.is_reversed
-    left_lbl = "<- BLUE" if rev else "<- RED"
-    right_lbl = "RED ->" if rev else "BLUE ->"
-    up_lbl = "DOWN: TRASH" if rev else "UP: TRASH"
-    down_lbl = "UP: DODGE" if rev else "DOWN: DODGE"
+    left_lbl = "← 青" if rev else "← 赤"
+    right_lbl = "赤 →" if rev else "青 →"
+    up_lbl = "↓ ゴミ箱" if rev else "↑ ゴミ箱"
+    down_lbl = "↑ 回避" if rev else "↓ 回避"
 
     left_col = BLUE if rev else RED
     right_col = RED if rev else BLUE
@@ -225,7 +225,7 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
         pygame.draw.rect(screen, GRAY, rect, border_radius=max(2, int(8 * scale)))
         pygame.draw.rect(screen, WHITE, rect, width=max(1, int(3 * scale)), border_radius=max(2, int(8 * scale)))
         if scale > 0.7:
-            lbl = font_sm.render("DODGE", True, BLACK)
+            lbl = font_sm.render("回避", True, BLACK)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy)))
     elif item.kind == "TRASH":
         size = int(72 * scale)
@@ -242,5 +242,5 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
         pygame.draw.polygon(screen, PURPLE, pts)
         pygame.draw.polygon(screen, WHITE, pts, width=max(1, int(3 * scale)))
         if scale > 0.7:
-            lbl = font_sm.render("FLIP!", True, WHITE)
+            lbl = font_sm.render("反転!", True, WHITE)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(10 * scale))))
