@@ -6,6 +6,10 @@ from settings import (
     WHITE, BLACK, RED, BLUE, GREEN, YELLOW, ORANGE, PURPLE, GRAY, DARK_GRAY
 )
 
+# 新アイテム「スロー」用の色（シアン・水色）
+CYAN = (65, 225, 240)
+SLOW_DURATION = 5.0  # スロー効果の持続時間（秒）
+
 
 class Item:
     """コンベアーを流れてくるアイテムのクラス"""
@@ -16,13 +20,17 @@ class Item:
             "RED_BALL": pygame.K_LEFT,
             "SQUARE": pygame.K_DOWN,
             "TRASH": pygame.K_UP,
-            "TRIANGLE": pygame.K_UP,
         }
 
-    def get_required_key(self, is_reversed):
+    def is_correct_key(self, key, is_reversed):
+        """押されたキーが正解かどうかを判定する"""
+        # 三角形とスロー（時計/ひし形）はどの矢印キーを押してもOK！
+        if self.kind in ("TRIANGLE", "SLOW"):
+            return key in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT)
+
         base_key = self.correct_key_map[self.kind]
         if not is_reversed:
-            return base_key
+            return key == base_key
 
         flip_map = {
             pygame.K_LEFT: pygame.K_RIGHT,
@@ -30,7 +38,7 @@ class Item:
             pygame.K_UP: pygame.K_DOWN,
             pygame.K_DOWN: pygame.K_UP,
         }
-        return flip_map[base_key]
+        return key == flip_map[base_key]
 
 
 class ToySorterGame:
@@ -41,13 +49,18 @@ class ToySorterGame:
         self.best_score = 0
         self.life = MAX_LIFE
         self.combo = 0
+        self.cleared_count = 0
 
         self.current_item = None
         self.next_item = None
         self.timer = TIME_LIMIT
         self.time_limit = TIME_LIMIT
 
-        self.reversed_count = 0
+        # 反転は「次の▲が来るまで」持続するオン/オフ切り替え（トグル）
+        self.is_reversed = False
+
+        # スロー効果の残り時間（秒）
+        self.slow_timer = 0.0
 
         self.belt_offset = 0.0
         self.feedback_text = ""
@@ -60,7 +73,9 @@ class ToySorterGame:
         self.score = 0
         self.life = MAX_LIFE
         self.combo = 0
-        self.reversed_count = 0
+        self.cleared_count = 0
+        self.is_reversed = False
+        self.slow_timer = 0.0
         self.time_limit = TIME_LIMIT
         self.current_item = self._create_random_item()
         self.next_item = self._create_random_item()
@@ -70,19 +85,21 @@ class ToySorterGame:
         self.flash_timer = 0.0
 
     def _create_random_item(self):
-        kinds = ["BLUE_BALL", "RED_BALL", "SQUARE", "TRASH", "TRIANGLE"]
-        weights = [30, 30, 18, 12, 10]
+        kinds = ["BLUE_BALL", "RED_BALL", "SQUARE", "TRASH", "TRIANGLE", "SLOW"]
+        weights = [28, 28, 17, 11, 9, 7]  # スローは7%の確率で出現
         chosen = random.choices(kinds, weights=weights, k=1)[0]
         return Item(chosen)
 
     @property
-    def is_reversed(self):
-        return self.reversed_count > 0
+    def is_slowed(self):
+        return self.slow_timer > 0.0
 
     def _advance_item(self):
         self.current_item = self.next_item
         self.next_item = self._create_random_item()
-        self.time_limit = max(0.8, TIME_LIMIT - (self.score // 10) * 0.05)
+        base_limit = max(0.8, TIME_LIMIT - (self.cleared_count // 10) * 0.05)
+        # スロー中は制限時間を1.5倍に伸ばして余裕を作る
+        self.time_limit = base_limit * 1.5 if self.is_slowed else base_limit
         self.timer = self.time_limit
 
     def _take_damage(self, reason="ミス！"):
@@ -106,28 +123,50 @@ class ToySorterGame:
         if key not in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
             return
 
-        required_key = self.current_item.get_required_key(self.is_reversed)
-
-        if key == required_key:
-            self.score += 1
+        if self.current_item.is_correct_key(key, self.is_reversed):
+            # 通常は5点、反転中は2倍の10点
+            base_points = 5
+            points = base_points * 2 if self.is_reversed else base_points
+            self.score += points
             self.combo += 1
-            if self.current_item.kind == "TRIANGLE":
-                self.reversed_count = 3
-                self.feedback_text = "上下左右 反転！(3問)"
-                self.feedback_color = PURPLE
-            else:
-                if self.reversed_count > 0:
-                    self.reversed_count -= 1
-                self.feedback_text = f"連続成功！ x{self.combo}" if self.combo >= 3 else "OK!"
-                self.feedback_color = GREEN
+            self.cleared_count += 1
 
-            self.feedback_timer = 0.45
+            if self.current_item.kind == "TRIANGLE":
+                # 次の▲が来るまで反転状態をオン/オフ切り替え
+                self.is_reversed = not self.is_reversed
+                if self.is_reversed:
+                    self.feedback_text = f"+{points}点！ 反転＆得点2倍！(次の▲まで)"
+                    self.feedback_color = PURPLE
+                else:
+                    self.feedback_text = f"+{points}点！ 反転解除！"
+                    self.feedback_color = GREEN
+
+            elif self.current_item.kind == "SLOW":
+                # 5秒間スロー状態にする
+                self.slow_timer = SLOW_DURATION
+                self.feedback_text = f"+{points}点！ スロー発動！(5秒)"
+                self.feedback_color = CYAN
+
+            else:
+                if self.is_reversed:
+                    self.feedback_text = f"+{points}点！(2倍)"
+                    self.feedback_color = YELLOW
+                elif self.combo >= 3:
+                    self.feedback_text = f"+{points}点！ 連続 x{self.combo}"
+                    self.feedback_color = GREEN
+                else:
+                    self.feedback_text = f"+{points}点！"
+                    self.feedback_color = GREEN
+
+            self.feedback_timer = 0.55
             self._advance_item()
         else:
             self._take_damage("ちがうよ！")
 
     def update(self, dt):
-        speed = 180 if self.state != "PLAYING" else (240 + self.score * 6)
+        # コンベアーの流れる速度（スロー中は半分以下に遅くする）
+        base_speed = 180 if self.state != "PLAYING" else (240 + self.cleared_count * 6)
+        speed = base_speed * 0.45 if self.is_slowed else base_speed
         self.belt_offset = (self.belt_offset + speed * dt) % 40
 
         if self.feedback_timer > 0:
@@ -136,6 +175,10 @@ class ToySorterGame:
             self.flash_timer -= dt
 
         if self.state == "PLAYING":
+            # スロー効果のカウントダウン
+            if self.slow_timer > 0:
+                self.slow_timer = max(0.0, self.slow_timer - dt)
+
             self.timer -= dt
             if self.timer <= 0:
                 self._take_damage("時間切れ！")
@@ -162,6 +205,14 @@ def draw_background_and_conveyor(screen, game, font_sm):
         screen.fill(BG_REVERSED)
     else:
         screen.fill(BG_DARK)
+
+    # スロー中の画面フレーム演出（残り1.5秒で点滅して切れ時を知らせる）
+    if game.state == "PLAYING" and game.is_slowed:
+        is_ending = game.slow_timer <= 1.5
+        blink_on = (int(game.slow_timer * 8) % 2 == 0)
+        if not is_ending or blink_on:
+            border_col = YELLOW if is_ending else CYAN
+            pygame.draw.rect(screen, border_col, (4, 4, WIDTH - 8, HEIGHT - 8), width=6)
 
     for x in range(0, WIDTH, 40):
         pygame.draw.polygon(
@@ -242,5 +293,14 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
         pygame.draw.polygon(screen, PURPLE, pts)
         pygame.draw.polygon(screen, WHITE, pts, width=max(1, int(3 * scale)))
         if scale > 0.7:
-            lbl = font_sm.render("反転!", True, WHITE)
+            lbl = font_sm.render("どれでも!", True, WHITE)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(10 * scale))))
+    elif item.kind == "SLOW":
+        # 減速アイテム（水色のひし形・時計モチーフ）
+        d = int(46 * scale)
+        pts = [(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)]
+        pygame.draw.polygon(screen, CYAN, pts)
+        pygame.draw.polygon(screen, WHITE, pts, width=max(1, int(3 * scale)))
+        if scale > 0.7:
+            lbl = font_sm.render("スロー", True, BLACK)
+            screen.blit(lbl, lbl.get_rect(center=(cx, cy)))
