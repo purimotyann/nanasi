@@ -5,7 +5,8 @@ from settings import (
     WHITE, RED, BLUE, GREEN, YELLOW, PURPLE, GRAY
 )
 from sorter_game import (
-    ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart
+    ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart,
+    CYAN, SLOW_DURATION
 )
 
 
@@ -30,7 +31,7 @@ def main():
     clock = pygame.time.Clock()
 
     font_lg = get_jp_font(48)
-    font_md = get_jp_font(28)
+    font_md = get_jp_font(26)
     font_sm = get_jp_font(20)
 
     game = ToySorterGame()
@@ -63,27 +64,42 @@ def main():
                 ("赤い球体   ：左矢印キー（←）で左へ仕分け", RED),
                 ("四角形     ：下矢印キー（↓）で回避", GRAY),
                 ("緑のゴミ   ：上矢印キー（↑）でゴミ箱へ", GREEN),
-                ("紫の三角形 ：上（↑）※3問あいだ上下左右が反転！", PURPLE),
-                (f"ライフ {MAX_LIFE} ／ 1つあたり最大 {TIME_LIMIT} 秒", WHITE),
+                ("紫の三角形 ：どこでもOK！(次の▲まで反転＆2倍)", PURPLE),
+                ("水色のひし形：どこでもOK！(5秒間スロー)", CYAN),
+                (f"ライフ {MAX_LIFE} ／ 通常5点（反転中10点）／ 最大 {TIME_LIMIT} 秒", WHITE),
             ]
-            screen.blit(title, title.get_rect(center=(WIDTH // 2, 120)))
+            screen.blit(title, title.get_rect(center=(WIDTH // 2, 105)))
             for i, (txt, col) in enumerate(lines):
                 surf = font_sm.render(txt, True, col)
-                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 220 + i * 38)))
+                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 200 + i * 38)))
 
             start_txt = font_md.render("SPACEキーを押してスタート", True, GREEN)
-            screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 500)))
+            screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 515)))
 
         elif game.state == "PLAYING":
+            # スコア表示（左上）
             score_surf = font_md.render(f"スコア: {game.score}", True, WHITE)
-            screen.blit(score_surf, (25, 20))
+            screen.blit(score_surf, (25, 22))
+
+            # ライフ表示（右上）
             for i in range(MAX_LIFE):
                 h_col = RED if i < game.life else (75, 70, 75)
                 draw_heart(screen, WIDTH - 140 + i * 48, 40, 30, h_col)
 
+            # 反転中の表示（中央上）
             if game.is_reversed:
-                rev_surf = font_md.render(f"操作反転中！ あと {game.reversed_count} 問", True, PURPLE)
-                screen.blit(rev_surf, rev_surf.get_rect(center=(WIDTH // 2, 42)))
+                rev_surf = font_md.render("反転中＆得点2倍！(次の▲まで)", True, YELLOW)
+                screen.blit(rev_surf, rev_surf.get_rect(center=(WIDTH // 2, 30)))
+
+            # スロー中の残り時間バー（残り1.5秒以下で点滅）
+            if game.is_slowed:
+                is_ending = game.slow_timer <= 1.5
+                blink_on = (int(game.slow_timer * 8) % 2 == 0)
+                if not is_ending or blink_on:
+                    bar_col = YELLOW if is_ending else CYAN
+                    slow_w = int(200 * (game.slow_timer / SLOW_DURATION))
+                    pygame.draw.rect(screen, (50, 50, 55), (WIDTH // 2 - 100, 56, 200, 12), border_radius=5)
+                    pygame.draw.rect(screen, bar_col, (WIDTH // 2 - 100, 56, slow_w, 12), border_radius=5)
 
             # 次のアイテム（奥）
             progress = 1.0 - max(0.0, game.timer / game.time_limit)
@@ -96,7 +112,7 @@ def main():
             curr_scale = 0.55 + progress * 0.60
             draw_item(screen, game.current_item, WIDTH // 2, curr_y, curr_scale, font_sm)
 
-            # 制限時間バー
+            # 制限時間バー（画面最下部）
             bar_w, bar_h = 460, 14
             bar_x = (WIDTH - bar_w) // 2
             bar_y = 550
