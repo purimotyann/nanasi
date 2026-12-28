@@ -6,7 +6,7 @@ from settings import (
 )
 from sorter_game import (
     ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart,
-    CYAN, PINK, REVERSE_DURATION
+    draw_thrown_bombs, CYAN, PINK, REVERSE_DURATION
 )
 
 
@@ -48,7 +48,7 @@ def main():
                     game.start()
                 elif game.state == "PLAYING":
                     if event.key == pygame.K_SPACE:
-                        game.activate_sp_slow()
+                        game.handle_space()
                     else:
                         game.handle_key(event.key)
 
@@ -65,15 +65,14 @@ def main():
             lines = [
                 ("青球：→ ／ 赤球：← ／ 四角・加速トゲ：↑回避", WHITE),
                 ("紫の▲：↓で50%スロー(7秒) or 反転＆2倍(10秒)", PURPLE),
-                ("バクダン：何も押さずにスルー！（押すと爆発）", YELLOW),
-                ("天使のハート：↓で回収してライフ+1", PINK),
-                ("SPACE：緊急スロー(5秒) ※20コンボで+1チャージ", CYAN),
+                ("バクダン：SPACEで横に投げて爆破！（スルーもOK）", YELLOW),
+                ("天使のハート：↓で回収してライフ+1（超レア）", PINK),
                 (f"ライフ {MAX_LIFE} ／ 通常5点（反転中10点）／ お邪魔虫あり", WHITE),
             ]
-            screen.blit(title, title.get_rect(center=(WIDTH // 2, 105)))
+            screen.blit(title, title.get_rect(center=(WIDTH // 2, 110)))
             for i, (txt, col) in enumerate(lines):
                 surf = font_sm.render(txt, True, col)
-                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 200 + i * 42)))
+                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 215 + i * 44)))
 
             start_txt = font_md.render("SPACEキーを押してスタート", True, GREEN)
             screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 515)))
@@ -82,13 +81,8 @@ def main():
             score_surf = font_md.render(f"スコア: {game.score}", True, WHITE)
             screen.blit(score_surf, (25, 18))
 
-            sp_col = CYAN if game.sp_stock > 0 else GRAY
-            sp_text = f"[SPACE] スロー x{game.sp_stock}"
-            sp_surf = font_sm.render(sp_text, True, sp_col)
-            screen.blit(sp_surf, (25, 50))
-            if game.sp_stock < game.sp_max_stock:
-                chg_surf = font_sm.render(f"チャージ: {game.sp_charge}/{game.sp_charge_need}", True, YELLOW)
-                screen.blit(chg_surf, (25, 74))
+            hint_surf = font_sm.render("爆弾：[SPACE]でポイッ！", True, YELLOW)
+            screen.blit(hint_surf, (25, 50))
 
             for i in range(MAX_LIFE):
                 h_col = RED if i < game.life else (75, 70, 75)
@@ -123,6 +117,9 @@ def main():
             curr_y = int(175 + (progress ** 1.4) * (415 - 175))
             curr_scale = 0.55 + progress * 0.60
             draw_item(screen, game.current_item, WIDTH // 2, curr_y, curr_scale, font_sm)
+
+            # 横に投げられた爆弾と爆発を描画
+            draw_thrown_bombs(screen, game, font_sm)
 
             bar_w, bar_h = 460, 14
             bar_x = (WIDTH - bar_w) // 2
