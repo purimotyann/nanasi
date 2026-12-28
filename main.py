@@ -62,15 +62,14 @@ def main():
             lines = [
                 ("青い球体   ：右矢印キー（→）で右へ仕分け", BLUE),
                 ("赤い球体   ：左矢印キー（←）で左へ仕分け", RED),
-                ("四角形     ：下矢印キー（↓）で回避", GRAY),
-                ("緑のゴミ   ：上矢印キー（↑）でゴミ箱へ", GREEN),
-                ("紫の？     ：上（↑）で50%スロー(7秒) / 反転＆2倍(10秒)", PURPLE),
+                ("四角の障害物：上矢印キー（↑）で回避", GRAY),
+                ("紫の▲     ：下（↓）で50%スロー(7秒) / 反転＆2倍(10秒)", PURPLE),
                 (f"ライフ {MAX_LIFE} ／ 通常5点（反転中10点）／ 最大 {TIME_LIMIT} 秒", WHITE),
             ]
-            screen.blit(title, title.get_rect(center=(WIDTH // 2, 115)))
+            screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
             for i, (txt, col) in enumerate(lines):
                 surf = font_sm.render(txt, True, col)
-                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 215 + i * 40)))
+                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 230 + i * 44)))
 
             start_txt = font_md.render("SPACEキーを押してスタート", True, GREEN)
             screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 515)))
