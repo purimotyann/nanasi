@@ -6,7 +6,7 @@ from settings import (
 )
 from sorter_game import (
     ToySorterGame, draw_background_and_conveyor, draw_item, draw_heart,
-    CYAN, SLOW_DURATION, REVERSE_DURATION
+    CYAN, PINK, REVERSE_DURATION
 )
 
 
@@ -47,7 +47,10 @@ def main():
                 if game.state in ("TITLE", "GAMEOVER") and event.key == pygame.K_SPACE:
                     game.start()
                 elif game.state == "PLAYING":
-                    game.handle_key(event.key)
+                    if event.key == pygame.K_SPACE:
+                        game.activate_sp_slow()
+                    else:
+                        game.handle_key(event.key)
 
         game.update(dt)
 
@@ -60,31 +63,37 @@ def main():
 
             title = font_lg.render("おもちゃ廃棄場 仕分けゲーム", True, YELLOW)
             lines = [
-                ("青い球体   ：右矢印キー（→）で右へ仕分け", BLUE),
-                ("赤い球体   ：左矢印キー（←）で左へ仕分け", RED),
-                ("四角の障害物：上矢印キー（↑）で回避", GRAY),
-                ("紫の▲     ：下（↓）で50%スロー(7秒) / 反転＆2倍(10秒)", PURPLE),
-                (f"ライフ {MAX_LIFE} ／ 通常5点（反転中10点）／ 最大 {TIME_LIMIT} 秒", WHITE),
+                ("青球：→ ／ 赤球：← ／ 四角・加速トゲ：↑回避", WHITE),
+                ("紫の▲：↓で50%スロー(7秒) or 反転＆2倍(10秒)", PURPLE),
+                ("バクダン：何も押さずにスルー！（押すと爆発）", YELLOW),
+                ("天使のハート：↓で回収してライフ+1", PINK),
+                ("SPACE：緊急スロー(5秒) ※20コンボで+1チャージ", CYAN),
+                (f"ライフ {MAX_LIFE} ／ 通常5点（反転中10点）／ お邪魔虫あり", WHITE),
             ]
-            screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
+            screen.blit(title, title.get_rect(center=(WIDTH // 2, 105)))
             for i, (txt, col) in enumerate(lines):
                 surf = font_sm.render(txt, True, col)
-                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 230 + i * 44)))
+                screen.blit(surf, surf.get_rect(center=(WIDTH // 2, 200 + i * 42)))
 
             start_txt = font_md.render("SPACEキーを押してスタート", True, GREEN)
             screen.blit(start_txt, start_txt.get_rect(center=(WIDTH // 2, 515)))
 
         elif game.state == "PLAYING":
-            # スコア表示（左上）
             score_surf = font_md.render(f"スコア: {game.score}", True, WHITE)
-            screen.blit(score_surf, (25, 22))
+            screen.blit(score_surf, (25, 18))
 
-            # ライフ表示（右上）
+            sp_col = CYAN if game.sp_stock > 0 else GRAY
+            sp_text = f"[SPACE] スロー x{game.sp_stock}"
+            sp_surf = font_sm.render(sp_text, True, sp_col)
+            screen.blit(sp_surf, (25, 50))
+            if game.sp_stock < game.sp_max_stock:
+                chg_surf = font_sm.render(f"チャージ: {game.sp_charge}/{game.sp_charge_need}", True, YELLOW)
+                screen.blit(chg_surf, (25, 74))
+
             for i in range(MAX_LIFE):
                 h_col = RED if i < game.life else (75, 70, 75)
                 draw_heart(screen, WIDTH - 140 + i * 48, 40, 30, h_col)
 
-            # 反転中の残り時間バー＆表示（中央上）
             if game.is_reversed:
                 is_ending = game.reverse_timer <= 1.5
                 blink_on = (int(game.reverse_timer * 8) % 2 == 0)
@@ -96,29 +105,25 @@ def main():
                     pygame.draw.rect(screen, (50, 50, 55), (WIDTH // 2 - 100, 38, 200, 10), border_radius=5)
                     pygame.draw.rect(screen, col, (WIDTH // 2 - 100, 38, rev_w, 10), border_radius=5)
 
-            # スロー中の残り時間バー＆表示（中央上）
             if game.is_slowed:
                 is_ending = game.slow_timer <= 1.5
                 blink_on = (int(game.slow_timer * 8) % 2 == 0)
                 if not is_ending or blink_on:
                     col = YELLOW if is_ending else CYAN
-                    slow_w = int(200 * (game.slow_timer / SLOW_DURATION))
+                    slow_w = int(200 * (game.slow_timer / game.slow_max_duration))
                     y_pos = 54 if game.is_reversed else 36
                     pygame.draw.rect(screen, (50, 50, 55), (WIDTH // 2 - 100, y_pos, 200, 10), border_radius=5)
                     pygame.draw.rect(screen, col, (WIDTH // 2 - 100, y_pos, slow_w, 10), border_radius=5)
 
-            # 次のアイテム（奥）
             progress = 1.0 - max(0.0, game.timer / game.time_limit)
             next_y = int(130 + progress * 45)
             next_scale = 0.35 + progress * 0.15
             draw_item(screen, game.next_item, WIDTH // 2, next_y, next_scale, font_sm)
 
-            # 現在のアイテム（手前）
             curr_y = int(175 + (progress ** 1.4) * (415 - 175))
             curr_scale = 0.55 + progress * 0.60
             draw_item(screen, game.current_item, WIDTH // 2, curr_y, curr_scale, font_sm)
 
-            # 制限時間バー（画面最下部）
             bar_w, bar_h = 460, 14
             bar_x = (WIDTH - bar_w) // 2
             bar_y = 550
