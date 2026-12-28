@@ -10,7 +10,6 @@ from settings import (
 CYAN = (65, 225, 240)
 PINK = (255, 115, 185)
 SLOW_DURATION = 7.0      # 紫の▲でのスロー持続時間（7秒）
-SP_SLOW_DURATION = 5.0   # SPACE緊急スローの持続時間（5秒）
 REVERSE_DURATION = 10.0  # 上下左右反転の持続時間（10秒）
 EVENT_SCORE_BAND = 150   # 150点ごとに区切って1回出現させる
 
@@ -19,13 +18,13 @@ class Item:
     """コンベアーを流れてくるアイテムのクラス"""
     def __init__(self, kind):
         self.kind = kind
-        # 各アイテムの通常時の正解キー（BOMBはスルー専用なのでNone）
+        # 各アイテムの通常時の正解キー（BOMBはSPACE投げ／スルー専用なのでNone）
         self.correct_key_map = {
             "BLUE_BALL": pygame.K_RIGHT,   # 青 → 右
             "RED_BALL": pygame.K_LEFT,     # 赤 → 左
             "SQUARE": pygame.K_UP,         # 四角の障害物 → 上で回避
             "MYSTERY": pygame.K_DOWN,      # 紫の▲（特殊） → 下で効果発動
-            "BOMB": None,                  # バクダン → 何も押さずスルー！
+            "BOMB": None,                  # バクダン → SPACEで横へ投げる or スルー
             "SPEED_TRAP": pygame.K_UP,     # 加速トゲ（お邪魔虫限定） → 上で回避
             "HEAL": pygame.K_DOWN,         # 回復ハート（天使限定） → 下で回収
         }
@@ -70,12 +69,6 @@ class ToySorterGame:
         # コンベアーの速度上昇ペナルティ（加速トゲで増える）
         self.speed_penalty = 0
 
-        # SPACE緊急スロー（20コンボで1回チャージ）
-        self.sp_stock = 1
-        self.sp_max_stock = 3
-        self.sp_charge = 0
-        self.sp_charge_need = 20
-
         # 150点区間ごとのイベント管理（0〜150, 150〜300, ... の中でランダムに1回）
         self.event_band_index = 0
         self.next_event_score = random.randint(5, EVENT_SCORE_BAND)
@@ -93,6 +86,9 @@ class ToySorterGame:
         self.angel_side = -1
         self.angel_timer = 0.0
 
+        # 横にポイッと投げた爆弾の演出管理
+        self.thrown_bombs = []  # [{"x", "y", "vx", "vy", "exploded", "boom_timer", "drop_heal"}]
+
         self.belt_offset = 0.0
         self.feedback_text = ""
         self.feedback_color = WHITE
@@ -109,10 +105,7 @@ class ToySorterGame:
         self.slow_timer = 0.0
         self.slow_max_duration = SLOW_DURATION
         self.speed_penalty = 0
-        self.sp_stock = 1
-        self.sp_charge = 0
 
-        # 0〜150点区間のランダムな位置に1回目のイベントを設定
         self.event_band_index = 0
         self.next_event_score = random.randint(5, EVENT_SCORE_BAND)
 
@@ -123,6 +116,7 @@ class ToySorterGame:
         self.angel_active = False
         self.angel_timer = 0.0
         self.swap_effect_timer = 0.0
+        self.thrown_bombs = []
         self.time_limit = TIME_LIMIT
         self.current_item = self._create_random_item()
         self.next_item = self._create_random_item()
@@ -155,34 +149,43 @@ class ToySorterGame:
             or self.current_item.kind in ("HEAL", "SPEED_TRAP")
         )
 
-    def activate_sp_slow(self):
-        """SPACEキーで緊急スロー（5秒）を発動する"""
+    def handle_space(self):
+        """SPACEキーで爆弾を横にポイッと投げて地面で爆発させる"""
         if self.state != "PLAYING":
             return
-        if self.sp_stock <= 0:
-            self.feedback_text = "ストックがありません！"
+
+        if self.current_item.kind == "BOMB":
+            # 今の爆弾の画面上の位置から横へ放物線で投げる
+            progress = 1.0 - max(0.0, self.timer / self.time_limit)
+            start_y = 175 + (progress ** 1.4) * (415 - 175)
+            side = random.choice([-1, 1])
+
+            # 5%の超低確率で、爆発したあとに回復がポロッと出る！
+            drop_heal = (random.random() < 0.05)
+
+            self.thrown_bombs.append({
+                "x": float(WIDTH // 2),
+                "y": float(start_y),
+                "vx": side * 340.0,
+                "vy": -260.0,
+                "exploded": False,
+                "boom_timer": 0.0,
+                "drop_heal": drop_heal,
+            })
+
+            points = 10 if self.is_reversed else 5
+            self.score += points
+            self.combo += 1
+            self.cleared_count += 1
+            self.feedback_text = f"ポイッ！ 爆弾処理 +{points}点！"
+            self.feedback_color = ORANGE
+            self.feedback_timer = 0.55
+            self._advance_item()
+        else:
+            # 爆弾以外のときにSPACEを押した場合は軽く注意だけ
+            self.feedback_text = "SPACEは爆弾のとき！"
             self.feedback_color = GRAY
-            self.feedback_timer = 0.45
-            return
-
-        self.sp_stock -= 1
-        self.slow_timer = SP_SLOW_DURATION
-        self.slow_max_duration = SP_SLOW_DURATION
-        self.timer = min(self.time_limit * 1.5, self.timer + 0.5)
-        self.time_limit = max(self.time_limit, self.timer)
-        self.feedback_text = "緊急スロー発動！(5秒)"
-        self.feedback_color = CYAN
-        self.feedback_timer = 0.6
-
-    def _add_charge(self):
-        """20コンボごとに緊急スローを+1チャージする"""
-        if self.sp_stock < self.sp_max_stock:
-            self.sp_charge += 1
-            if self.sp_charge >= self.sp_charge_need:
-                self.sp_charge = 0
-                self.sp_stock += 1
-                return " [緊急スロー+1!]"
-        return ""
+            self.feedback_timer = 0.4
 
     def _advance_item(self):
         self.current_item = self.next_item
@@ -191,15 +194,14 @@ class ToySorterGame:
         self.bug_swap_done = False
         self.bug_pending_swap = False
 
-        # 今の150点区間で設定したスコアに達したら、お邪魔虫か天使を1回出現させる
+        # 今の150点区間で設定したスコアに達したら、お邪魔虫(90%)か天使(10%)を1回出現させる
         if self.score >= self.next_event_score:
-            # 次の150点区間（例：150〜300、300〜450）の中のランダムな位置をセット
             self.event_band_index += 1
             band_start = self.event_band_index * EVENT_SCORE_BAND
             band_end = band_start + EVENT_SCORE_BAND
             self.next_event_score = random.randint(band_start, band_end)
 
-            if random.random() < 0.5:
+            if random.random() < 0.9:
                 self.bug_pending_swap = True
                 self.bug_side = random.choice([-1, 1])
                 self.bug_active = True
@@ -221,7 +223,6 @@ class ToySorterGame:
     def _take_damage(self, reason="ミス！"):
         self.life -= 1
         self.combo = 0
-        self.sp_charge = 0
         self.feedback_text = reason
         self.feedback_color = RED
         self.feedback_timer = 0.55
@@ -241,7 +242,7 @@ class ToySorterGame:
             return
 
         if self.current_item.kind == "BOMB":
-            self._take_damage("ドカン！押してはダメ！")
+            self._take_damage("ドカン！矢印は押してはダメ！")
             return
 
         if self.current_item.is_correct_key(key, self.is_reversed):
@@ -250,40 +251,39 @@ class ToySorterGame:
             self.score += points
             self.combo += 1
             self.cleared_count += 1
-            charged_msg = self._add_charge()
 
             if self.current_item.kind == "HEAL":
                 if self.life < MAX_LIFE:
                     self.life += 1
-                    self.feedback_text = f"天使の恵み！ ライフ+1！{charged_msg}"
+                    self.feedback_text = "天使の恵み！ ライフ+1！"
                 else:
                     self.score += 10
-                    self.feedback_text = f"ライフ満タン！ +15点！{charged_msg}"
+                    self.feedback_text = "ライフ満タン！ +15点！"
                 self.feedback_color = PINK
 
             elif self.current_item.kind == "SPEED_TRAP":
-                self.feedback_text = f"加速トゲ回避！ +{points}点！{charged_msg}"
+                self.feedback_text = f"加速トゲ回避！ +{points}点！"
                 self.feedback_color = ORANGE
 
             elif self.current_item.kind == "MYSTERY":
                 if random.random() < 0.5:
                     self.slow_timer = SLOW_DURATION
                     self.slow_max_duration = SLOW_DURATION
-                    self.feedback_text = f"+{points}点！ スロー発動！(7秒){charged_msg}"
+                    self.feedback_text = f"+{points}点！ スロー発動！(7秒)"
                     self.feedback_color = CYAN
                 else:
                     self.reverse_timer = REVERSE_DURATION
-                    self.feedback_text = f"+{points}点！ 反転＆2倍！(10秒){charged_msg}"
+                    self.feedback_text = f"+{points}点！ 反転＆2倍！(10秒)"
                     self.feedback_color = PURPLE
             else:
                 if self.is_reversed:
-                    self.feedback_text = f"+{points}点！(2倍){charged_msg}"
+                    self.feedback_text = f"+{points}点！(2倍)"
                     self.feedback_color = YELLOW
                 elif self.combo >= 3:
-                    self.feedback_text = f"+{points}点！ 連続 x{self.combo}{charged_msg}"
+                    self.feedback_text = f"+{points}点！ 連続 x{self.combo}"
                     self.feedback_color = GREEN
                 else:
-                    self.feedback_text = f"+{points}点！{charged_msg}"
+                    self.feedback_text = f"+{points}点！"
                     self.feedback_color = GREEN
 
             self.feedback_timer = 0.6
@@ -294,7 +294,6 @@ class ToySorterGame:
                 self._take_damage("加速トゲにヒット！速度UP！")
             elif self.current_item.kind == "HEAL":
                 self.combo = 0
-                self.sp_charge = 0
                 self.feedback_text = "回復をのがした！"
                 self.feedback_color = GRAY
                 self.feedback_timer = 0.5
@@ -303,7 +302,6 @@ class ToySorterGame:
                 self._take_damage("ちがうよ！")
 
     def update(self, dt):
-        # 通常時の速度は維持しつつ、スロー中または天使・お邪魔虫の影響中だけ遅くする
         base_speed = 180 if self.state != "PLAYING" else (240 + self.cleared_count * 6 + self.speed_penalty * 55)
         if self.is_slowed:
             speed = base_speed * 0.45
@@ -319,6 +317,34 @@ class ToySorterGame:
             self.flash_timer -= dt
         if self.swap_effect_timer > 0:
             self.swap_effect_timer -= dt
+
+        # 投げた爆弾の放物線＆地面での爆発アニメーション更新
+        ground_y = 485.0
+        alive_bombs = []
+        for b in self.thrown_bombs:
+            if not b["exploded"]:
+                b["x"] += b["vx"] * dt
+                b["y"] += b["vy"] * dt
+                b["vy"] += 1100.0 * dt  # 重力
+                if b["y"] >= ground_y:
+                    b["y"] = ground_y
+                    b["exploded"] = True
+                    b["boom_timer"] = 0.65 if b["drop_heal"] else 0.4
+                    if b["drop_heal"] and self.state == "PLAYING":
+                        if self.life < MAX_LIFE:
+                            self.life += 1
+                            self.feedback_text = "ラッキー！ 爆弾から回復出現！ ライフ+1！"
+                        else:
+                            self.score += 15
+                            self.feedback_text = "ラッキー！ 爆弾から回復出現！ +15点！"
+                        self.feedback_color = PINK
+                        self.feedback_timer = 0.9
+                alive_bombs.append(b)
+            else:
+                b["boom_timer"] -= dt
+                if b["boom_timer"] > 0:
+                    alive_bombs.append(b)
+        self.thrown_bombs = alive_bombs
 
         if self.state == "PLAYING":
             if self.slow_timer > 0:
@@ -362,8 +388,7 @@ class ToySorterGame:
                     self.score += points
                     self.combo += 1
                     self.cleared_count += 1
-                    charged_msg = self._add_charge()
-                    self.feedback_text = f"スルー成功！ +{points}点！{charged_msg}"
+                    self.feedback_text = f"スルー成功！ +{points}点！"
                     self.feedback_color = GREEN
                     self.feedback_timer = 0.55
                     self._advance_item()
@@ -413,6 +438,29 @@ def draw_angel(screen, x, y, font_sm):
     pygame.draw.circle(screen, BLACK, (x + 7, y - 3), 3)
     lbl = font_sm.render("天使!", True, PINK)
     screen.blit(lbl, lbl.get_rect(center=(x, y - 50)))
+
+
+def draw_thrown_bombs(screen, game, font_sm):
+    """横に投げられた爆弾と地面の爆発エフェクトを描画する"""
+    for b in game.thrown_bombs:
+        bx, by = int(b["x"]), int(b["y"])
+        if not b["exploded"]:
+            pygame.draw.circle(screen, (28, 28, 32), (bx, by), 22)
+            pygame.draw.circle(screen, RED, (bx, by), 22, width=3)
+            pygame.draw.circle(screen, YELLOW, (bx + 10, by - 22), 5)
+        else:
+            max_t = 0.65 if b["drop_heal"] else 0.4
+            p = 1.0 - max(0.0, b["boom_timer"] / max_t)
+            r_outer = int(20 + p * 50)
+            r_inner = int(12 + p * 30)
+            pygame.draw.circle(screen, ORANGE, (bx, by), r_outer)
+            pygame.draw.circle(screen, YELLOW, (bx, by), r_inner)
+            if b["drop_heal"]:
+                # 爆発のあと回復ハートがフワッと浮かぶ！
+                hy = int(by - 20 - p * 45)
+                draw_heart(screen, bx, hy, 36, PINK)
+                lbl = font_sm.render("ラッキー!", True, YELLOW)
+                screen.blit(lbl, lbl.get_rect(center=(bx, hy - 28)))
 
 
 def draw_background_and_conveyor(screen, game, font_sm):
@@ -536,7 +584,7 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
         pygame.draw.line(screen, ORANGE, (cx, cy - r + 4), (cx + int(14 * scale), cy - r - int(16 * scale)), max(2, int(4 * scale)))
         pygame.draw.circle(screen, YELLOW, (cx + int(14 * scale), cy - r - int(16 * scale)), max(3, int(7 * scale)))
         if scale > 0.7:
-            lbl = font_sm.render("スルー!", True, YELLOW)
+            lbl = font_sm.render("SPACE!", True, YELLOW)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(4 * scale))))
     elif item.kind == "SPEED_TRAP":
         d = int(48 * scale)
