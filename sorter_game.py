@@ -18,13 +18,13 @@ class Item:
     """コンベアーを流れてくるアイテムのクラス"""
     def __init__(self, kind):
         self.kind = kind
-        # 各アイテムの通常時の正解キー（BOMBはSPACE投げ／スルー専用なのでNone）
+        # 各アイテムの通常時の正解キー（BOMBはSPACE投げ専用なのでNone）
         self.correct_key_map = {
             "BLUE_BALL": pygame.K_RIGHT,   # 青 → 右
             "RED_BALL": pygame.K_LEFT,     # 赤 → 左
             "SQUARE": pygame.K_UP,         # 四角の障害物 → 上で回避
             "MYSTERY": pygame.K_DOWN,      # 紫の▲（特殊） → 下で効果発動
-            "BOMB": None,                  # バクダン → SPACEで横へ投げる or スルー
+            "BOMB": None,                  # バクダン → 必ずSPACEで横へ投げる
             "HEAL": pygame.K_DOWN,         # 回復ハート（天使限定） → 下で回収
         }
 
@@ -257,7 +257,7 @@ class ToySorterGame:
             return
 
         if self.current_item.kind == "BOMB":
-            self._take_damage("ドカン！矢印は押してはダメ！")
+            self._take_damage("ドカン！爆弾はSPACEで投げて！")
             return
 
         if self.current_item.is_correct_key(key, self.is_reversed):
@@ -280,8 +280,8 @@ class ToySorterGame:
                     self.feedback_text = "ライフ満タン！ +15点！"
                 self.feedback_color = PINK
             elif self.current_item.kind == "MYSTERY":
-                # スロー 50% ／ 反転 50%
-                if random.random() < 0.5:
+                # 反転 70% ／ スロー 30%
+                if random.random() < 0.3:
                     self.slow_timer = SLOW_DURATION
                     self.slow_max_duration = SLOW_DURATION
                     self.feedback_text = f"+{points}点！ スロー発動！(5秒)"
@@ -391,14 +391,7 @@ class ToySorterGame:
             self.timer -= dt
             if self.timer <= 0:
                 if self.current_item.kind == "BOMB":
-                    points = 10 if self.is_reversed else 5
-                    self.score += points
-                    self.combo += 1
-                    self.cleared_count += 1
-                    self.feedback_text = f"スルー成功！ +{points}点！"
-                    self.feedback_color = GREEN
-                    self.feedback_timer = 0.55
-                    self._advance_item()
+                    self._take_damage("ドカン！爆弾はSPACEで投げて！")
                 elif self.current_item.kind == "HEAL":
                     self.feedback_text = "回復アイテムが流れた…"
                     self.feedback_color = GRAY
