@@ -112,47 +112,4 @@ def main():
                     col = YELLOW if is_ending else CYAN
                     slow_w = int(200 * (game.slow_timer / game.slow_max_duration))
                     y_pos = 54 if game.is_reversed else 36
-                    pygame.draw.rect(screen, (50, 50, 55), (WIDTH // 2 - 100, y_pos, 200, 10), border_radius=5)
-                    pygame.draw.rect(screen, col, (WIDTH // 2 - 100, y_pos, slow_w, 10), border_radius=5)
-
-            progress = 1.0 - max(0.0, game.timer / game.time_limit)
-            next_y = int(130 + progress * 45)
-            next_scale = 0.35 + progress * 0.15
-            draw_item(screen, game.next_item, WIDTH // 2, next_y, next_scale, font_sm)
-
-            curr_y = int(175 + (progress ** 1.4) * (415 - 175))
-            curr_scale = 0.55 + progress * 0.60
-            draw_item(screen, game.current_item, WIDTH // 2, curr_y, curr_scale, font_sm)
-
-            bar_w, bar_h = 460, 14
-            bar_x = (WIDTH - bar_w) // 2
-            bar_y = 550
-            ratio = max(0.0, game.timer / game.time_limit)
-            bar_col = GREEN if ratio > 0.5 else (YELLOW if ratio > 0.25 else RED)
-            pygame.draw.rect(screen, (55, 55, 60), (bar_x, bar_y, bar_w, bar_h), border_radius=6)
-            pygame.draw.rect(screen, bar_col, (bar_x, bar_y, int(bar_w * ratio), bar_h), border_radius=6)
-
-            if game.feedback_timer > 0:
-                fb = font_md.render(game.feedback_text, True, game.feedback_color)
-                screen.blit(fb, fb.get_rect(center=(WIDTH // 2, 465)))
-
-        elif game.state == "GAMEOVER":
-            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 190))
-            screen.blit(overlay, (0, 0))
-
-            go = font_lg.render("ゲームオーバー", True, RED)
-            sc = font_lg.render(f"スコア: {game.score}", True, WHITE)
-            bs = font_md.render(f"ハイスコア: {game.best_score}", True, YELLOW)
-            rt = font_md.render("SPACEキーでもう一度あそぶ", True, GREEN)
-
-            screen.blit(go, go.get_rect(center=(WIDTH // 2, 170)))
-            screen.blit(sc, sc.get_rect(center=(WIDTH // 2, 275)))
-            screen.blit(bs, bs.get_rect(center=(WIDTH // 2, 345)))
-            screen.blit(rt, rt.get_rect(center=(WIDTH // 2, 455)))
-
-        pygame.display.flip()
-
-
-if __name__ == "__main__":
-    main()
+                    pygame.draw.rect(screen, (50, 50, 55), (WIDTH // 2 - 100, y_pos, 200, 10), border_
