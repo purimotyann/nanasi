@@ -251,4 +251,49 @@ def draw_background_and_conveyor(screen, game, font_sm):
     left_lbl = "← 赤"
     right_lbl = "青 →"
     up_lbl = "↑ 四角（回避）"
-    down_lbl = "↓ ▲（特殊）
+    down_lbl = "↓ ▲（特殊）"
+
+    pygame.draw.rect(screen, DARK_GRAY, (40, 350, 170, 110), border_radius=10)
+    pygame.draw.rect(screen, RED, (40, 350, 170, 110), width=4, border_radius=10)
+    t = font_sm.render(left_lbl, True, RED)
+    screen.blit(t, t.get_rect(center=(125, 405)))
+
+    pygame.draw.rect(screen, DARK_GRAY, (WIDTH - 210, 350, 170, 110), border_radius=10)
+    pygame.draw.rect(screen, BLUE, (WIDTH - 210, 350, 170, 110), width=4, border_radius=10)
+    t = font_sm.render(right_lbl, True, BLUE)
+    screen.blit(t, t.get_rect(center=(WIDTH - 125, 405)))
+
+    u_t = font_sm.render(up_lbl, True, ORANGE)
+    screen.blit(u_t, u_t.get_rect(center=(cx, 90)))
+    d_t = font_sm.render(down_lbl, True, PURPLE)
+    screen.blit(d_t, d_t.get_rect(center=(cx, 512)))
+
+
+def draw_item(screen, item, cx, cy, scale, font_sm):
+    r = int(42 * scale)
+    if item.kind == "RED_BALL":
+        pygame.draw.circle(screen, RED, (cx, cy), r)
+        pygame.draw.circle(screen, WHITE, (cx - r // 3, cy - r // 3), max(2, r // 4))
+    elif item.kind == "BLUE_BALL":
+        pygame.draw.circle(screen, BLUE, (cx, cy), r)
+        pygame.draw.circle(screen, WHITE, (cx - r // 3, cy - r // 3), max(2, r // 4))
+    elif item.kind == "SQUARE":
+        size = int(78 * scale)
+        rect = pygame.Rect(cx - size // 2, cy - size // 2, size, size)
+        pygame.draw.rect(screen, GRAY, rect, border_radius=max(2, int(8 * scale)))
+        pygame.draw.rect(screen, WHITE, rect, width=max(1, int(3 * scale)), border_radius=max(2, int(8 * scale)))
+        if scale > 0.7:
+            lbl = font_sm.render("回避", True, BLACK)
+            screen.blit(lbl, lbl.get_rect(center=(cx, cy)))
+    elif item.kind == "MYSTERY":
+        # 紫の三角形（▲）＋？マーク
+        pts = [
+            (cx, cy - int(48 * scale)),
+            (cx - int(50 * scale), cy + int(36 * scale)),
+            (cx + int(50 * scale), cy + int(36 * scale)),
+        ]
+        pygame.draw.polygon(screen, PURPLE, pts)
+        pygame.draw.polygon(screen, CYAN, pts, width=max(2, int(4 * scale)))
+        if scale > 0.7:
+            lbl = font_sm.render("？", True, YELLOW)
+            screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(10 * scale))))
