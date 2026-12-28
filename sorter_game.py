@@ -12,6 +12,7 @@ PINK = (255, 115, 185)
 SLOW_DURATION = 7.0      # 紫の▲でのスロー持続時間（7秒）
 SP_SLOW_DURATION = 5.0   # SPACE緊急スローの持続時間（5秒）
 REVERSE_DURATION = 10.0  # 上下左右反転の持続時間（10秒）
+EVENT_SCORE_BAND = 150   # 150点ごとに区切って1回出現させる
 
 
 class Item:
@@ -32,7 +33,6 @@ class Item:
     def is_correct_key(self, key, is_reversed):
         """押されたキーが正解かどうかを判定する"""
         if self.kind == "BOMB":
-            # バクダンはどの矢印キーを押してもアウト！
             return False
 
         base_key = self.correct_key_map[self.kind]
@@ -76,6 +76,10 @@ class ToySorterGame:
         self.sp_charge = 0
         self.sp_charge_need = 20
 
+        # 150点区間ごとのイベント管理（0〜150, 150〜300, ... の中でランダムに1回）
+        self.event_band_index = 0
+        self.next_event_score = random.randint(5, EVENT_SCORE_BAND)
+
         # お邪魔虫の管理
         self.bug_active = False
         self.bug_side = 1
@@ -84,7 +88,7 @@ class ToySorterGame:
         self.bug_swap_done = False
         self.swap_effect_timer = 0.0
 
-        # 天使の管理（1/7の確率で登場）
+        # 天使の管理
         self.angel_active = False
         self.angel_side = -1
         self.angel_timer = 0.0
@@ -107,6 +111,11 @@ class ToySorterGame:
         self.speed_penalty = 0
         self.sp_stock = 1
         self.sp_charge = 0
+
+        # 0〜150点区間のランダムな位置に1回目のイベントを設定
+        self.event_band_index = 0
+        self.next_event_score = random.randint(5, EVENT_SCORE_BAND)
+
         self.bug_active = False
         self.bug_timer = 0.0
         self.bug_pending_swap = False
@@ -123,7 +132,7 @@ class ToySorterGame:
         self.flash_timer = 0.0
 
     def _create_random_item(self):
-        # 通常流れてくるのは5種類（SPEED_TRAPとHEALは特殊出現のみ）
+        # 普段流れてくるのはこの5種類のみ（SPEED_TRAPとHEALは絶対に出ない）
         kinds = ["BLUE_BALL", "RED_BALL", "SQUARE", "MYSTERY", "BOMB"]
         weights = [28, 28, 19, 13, 12]
         chosen = random.choices(kinds, weights=weights, k=1)[0]
@@ -136,6 +145,15 @@ class ToySorterGame:
     @property
     def is_slowed(self):
         return self.slow_timer > 0.0
+
+    @property
+    def is_event_item(self):
+        """今この瞬間が天使・お邪魔虫の影響下にあるアイテムかどうか"""
+        return (
+            self.bug_pending_swap
+            or self.bug_swap_done
+            or self.current_item.kind in ("HEAL", "SPEED_TRAP")
+        )
 
     def activate_sp_slow(self):
         """SPACEキーで緊急スロー（5秒）を発動する"""
@@ -168,34 +186,37 @@ class ToySorterGame:
 
     def _advance_item(self):
         self.current_item = self.next_item
+        self.next_item = self._create_random_item()
 
-        # 天使チェック：約1/7の確率で登場し、回復アイテム(HEAL)を出してくれる！
-        if self.cleared_count > 0 and random.randint(1, 7) == 1:
-            self.next_item = Item("HEAL")
-            self.angel_active = True
-            self.angel_side = random.choice([-1, 1])
-            self.angel_timer = 1.4
-        else:
-            self.next_item = self._create_random_item()
-
-        # 制限時間の計算（加速ペナルティがあると少し短くなる）
-        base_limit = max(0.75, TIME_LIMIT - (self.cleared_count // 10) * 0.05 - self.speed_penalty * 0.08)
-        if self.current_item.kind == "BOMB":
-            # バクダンはスルー待ちが長すぎないようテンポよく短めにする
-            self.time_limit = min(base_limit, 1.05) * (1.2 if self.is_slowed else 1.0)
-        else:
-            self.time_limit = base_limit * 1.5 if self.is_slowed else base_limit
-        self.timer = self.time_limit
-
-        # お邪魔虫チェック：10問クリア以降、通常アイテムに対して25%の確率で変身させる
         self.bug_swap_done = False
-        if self.cleared_count >= 10 and self.current_item.kind != "HEAL" and random.random() < 0.25:
-            self.bug_pending_swap = True
-            self.bug_side = random.choice([-1, 1])
-            self.bug_active = True
-            self.bug_timer = 1.3
-        else:
-            self.bug_pending_swap = False
+        self.bug_pending_swap = False
+
+        # 今の150点区間で設定したスコアに達したら、お邪魔虫か天使を1回出現させる
+        if self.score >= self.next_event_score:
+            # 次の150点区間（例：150〜300、300〜450）の中のランダムな位置をセット
+            self.event_band_index += 1
+            band_start = self.event_band_index * EVENT_SCORE_BAND
+            band_end = band_start + EVENT_SCORE_BAND
+            self.next_event_score = random.randint(band_start, band_end)
+
+            if random.random() < 0.5:
+                self.bug_pending_swap = True
+                self.bug_side = random.choice([-1, 1])
+                self.bug_active = True
+                self.bug_timer = 1.6
+            else:
+                self.current_item = Item("HEAL")
+                self.angel_active = True
+                self.angel_side = random.choice([-1, 1])
+                self.angel_timer = 1.6
+
+        # バクダンも含めて全アイテム同じ制限時間（天使・お邪魔虫の影響下だけ少し余裕あり）
+        base_limit = max(0.75, TIME_LIMIT - (self.cleared_count // 10) * 0.05 - self.speed_penalty * 0.08)
+        limit = base_limit * 1.5 if self.is_slowed else base_limit
+        if self.is_event_item:
+            limit *= 1.35
+        self.time_limit = limit
+        self.timer = self.time_limit
 
     def _take_damage(self, reason="ミス！"):
         self.life -= 1
@@ -268,7 +289,6 @@ class ToySorterGame:
             self.feedback_timer = 0.6
             self._advance_item()
         else:
-            # 加速トゲに失敗したときはコンベアーの速度を上げる！
             if self.current_item.kind == "SPEED_TRAP":
                 self.speed_penalty += 1
                 self._take_damage("加速トゲにヒット！速度UP！")
@@ -283,9 +303,14 @@ class ToySorterGame:
                 self._take_damage("ちがうよ！")
 
     def update(self, dt):
-        # コンベアー速度（加速ペナルティも反映）
+        # 通常時の速度は維持しつつ、スロー中または天使・お邪魔虫の影響中だけ遅くする
         base_speed = 180 if self.state != "PLAYING" else (240 + self.cleared_count * 6 + self.speed_penalty * 55)
-        speed = base_speed * 0.45 if self.is_slowed else base_speed
+        if self.is_slowed:
+            speed = base_speed * 0.45
+        elif self.state == "PLAYING" and self.is_event_item:
+            speed = base_speed * 0.65
+        else:
+            speed = base_speed
         self.belt_offset = (self.belt_offset + speed * dt) % 40
 
         if self.feedback_timer > 0:
@@ -311,12 +336,11 @@ class ToySorterGame:
                 if self.angel_timer <= 0:
                     self.angel_active = False
 
-            # お邪魔虫がアイテムが28%ほど進んだところで突然変身させる！
+            # お邪魔虫がアイテムが28%ほど進んだところで突然変身させる
             if self.bug_pending_swap and not self.bug_swap_done:
                 progress = 1.0 - max(0.0, self.timer / self.time_limit)
                 if progress >= 0.28:
-                    # 25%の確率でレアな「加速トゲ(SPEED_TRAP)」に変化！それ以外は通常アイテムへ
-                    if random.random() < 0.25:
+                    if random.random() < 0.30:
                         new_kind = "SPEED_TRAP"
                         msg = "お邪魔虫が加速トゲにした！↑で回避！"
                     else:
@@ -334,7 +358,6 @@ class ToySorterGame:
             self.timer -= dt
             if self.timer <= 0:
                 if self.current_item.kind == "BOMB":
-                    # バクダンを何もしないでスルーできたら成功！
                     points = 10 if self.is_reversed else 5
                     self.score += points
                     self.combo += 1
@@ -369,13 +392,10 @@ def draw_heart(screen, x, y, size, color):
 
 
 def draw_bug(screen, x, y, font_sm):
-    """お邪魔虫（赤と紫のイタズラ虫）を描画する"""
     pygame.draw.ellipse(screen, (90, 20, 110), (x - 26, y - 20, 52, 40))
     pygame.draw.ellipse(screen, ORANGE, (x - 26, y - 20, 52, 40), width=3)
-    # 触角
     pygame.draw.line(screen, YELLOW, (x - 10, y - 18), (x - 18, y - 34), 3)
     pygame.draw.line(screen, YELLOW, (x + 10, y - 18), (x + 18, y - 34), 3)
-    # 目
     pygame.draw.circle(screen, YELLOW, (x - 10, y - 4), 6)
     pygame.draw.circle(screen, YELLOW, (x + 10, y - 4), 6)
     pygame.draw.circle(screen, BLACK, (x - 10, y - 4), 3)
@@ -385,15 +405,10 @@ def draw_bug(screen, x, y, font_sm):
 
 
 def draw_angel(screen, x, y, font_sm):
-    """天使（羽＋輪っか）を描画する"""
-    # 羽
     pygame.draw.ellipse(screen, WHITE, (x - 42, y - 16, 26, 16))
     pygame.draw.ellipse(screen, WHITE, (x + 16, y - 16, 26, 16))
-    # 体
     pygame.draw.circle(screen, (255, 240, 220), (x, y), 22)
-    # 頭の輪っか
     pygame.draw.ellipse(screen, YELLOW, (x - 16, y - 34, 32, 10), width=3)
-    # にっこり目
     pygame.draw.circle(screen, BLACK, (x - 7, y - 3), 3)
     pygame.draw.circle(screen, BLACK, (x + 7, y - 3), 3)
     lbl = font_sm.render("天使!", True, PINK)
@@ -467,7 +482,6 @@ def draw_background_and_conveyor(screen, game, font_sm):
     if game.state == "PLAYING" and game.swap_effect_timer > 0:
         pygame.draw.circle(screen, YELLOW, (cx, 250), int(75 * (1.2 - game.swap_effect_timer)), width=5)
 
-    # ガイド表示は反転中も固定
     left_lbl = "← 赤"
     right_lbl = "青 →"
     up_lbl = "↑ 回避（四角/トゲ）"
@@ -517,17 +531,14 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
             lbl = font_sm.render("？", True, YELLOW)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(10 * scale))))
     elif item.kind == "BOMB":
-        # バクダン（黒丸＋赤い導火線）
         pygame.draw.circle(screen, (28, 28, 32), (cx, cy + int(4 * scale)), r)
         pygame.draw.circle(screen, RED, (cx, cy + int(4 * scale)), r, width=max(2, int(3 * scale)))
-        # 導火線と火花
         pygame.draw.line(screen, ORANGE, (cx, cy - r + 4), (cx + int(14 * scale), cy - r - int(16 * scale)), max(2, int(4 * scale)))
         pygame.draw.circle(screen, YELLOW, (cx + int(14 * scale), cy - r - int(16 * scale)), max(3, int(7 * scale)))
         if scale > 0.7:
             lbl = font_sm.render("スルー!", True, YELLOW)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy + int(4 * scale))))
     elif item.kind == "SPEED_TRAP":
-        # お邪魔虫専用の加速トゲ（赤いひし形）
         d = int(48 * scale)
         pts = [(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)]
         pygame.draw.polygon(screen, RED, pts)
@@ -536,7 +547,6 @@ def draw_item(screen, item, cx, cy, scale, font_sm):
             lbl = font_sm.render("加速↑", True, YELLOW)
             screen.blit(lbl, lbl.get_rect(center=(cx, cy)))
     elif item.kind == "HEAL":
-        # 天使の回復アイテム（ピンクのハート）
         draw_heart(screen, cx, cy, int(68 * scale), PINK)
         if scale > 0.7:
             lbl = font_sm.render("回復↓", True, WHITE)
