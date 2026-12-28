@@ -9,8 +9,8 @@ from settings import (
 # 特殊効果用の設定
 CYAN = (65, 225, 240)
 PINK = (255, 115, 185)
-SLOW_DURATION = 7.0      # 紫の▲でのスロー持続時間（7秒）
-REVERSE_DURATION = 10.0  # 上下左右反転の持続時間（10秒）
+SLOW_DURATION = 5.0      # 紫の▲でのスロー持続時間（5秒）
+REVERSE_DURATION = 7.5   # 上下左右反転の持続時間（7.5秒）
 EVENT_SCORE_BAND = 150   # 150点ごとに区切って1回出現させる
 
 
@@ -125,7 +125,11 @@ class ToySorterGame:
     def _create_random_item(self):
         # 普段流れてくるのはこの5種類のみ（HEALは天使限定）
         kinds = ["BLUE_BALL", "RED_BALL", "SQUARE", "MYSTERY", "BOMB"]
-        weights = [28, 28, 19, 13, 12]
+        # 効果発動中（スロー or 反転）は▲の出現量をほんの少しだけ減らす
+        if self.is_slowed or self.is_reversed:
+            weights = [30, 30, 20, 8, 12]
+        else:
+            weights = [28, 28, 19, 13, 12]
         chosen = random.choices(kinds, weights=weights, k=1)[0]
         return Item(chosen)
 
@@ -276,15 +280,15 @@ class ToySorterGame:
                     self.feedback_text = "ライフ満タン！ +15点！"
                 self.feedback_color = PINK
             elif self.current_item.kind == "MYSTERY":
-                # 反転 60% ／ スロー 40%
-                if random.random() < 0.4:
+                # スロー 50% ／ 反転 50%
+                if random.random() < 0.5:
                     self.slow_timer = SLOW_DURATION
                     self.slow_max_duration = SLOW_DURATION
-                    self.feedback_text = f"+{points}点！ スロー発動！(7秒)"
+                    self.feedback_text = f"+{points}点！ スロー発動！(5秒)"
                     self.feedback_color = CYAN
                 else:
                     self.reverse_timer = REVERSE_DURATION
-                    self.feedback_text = f"+{points}点！ 反転＆2倍！(10秒)"
+                    self.feedback_text = f"+{points}点！ 反転＆2倍！(7.5秒)"
                     self.feedback_color = PURPLE
             else:
                 if self.is_reversed:
