@@ -276,7 +276,8 @@ class ToySorterGame:
                     self.feedback_text = "ライフ満タン！ +15点！"
                 self.feedback_color = PINK
             elif self.current_item.kind == "MYSTERY":
-                if random.random() < 0.5:
+                # 反転 60% ／ スロー 40%
+                if random.random() < 0.4:
                     self.slow_timer = SLOW_DURATION
                     self.slow_max_duration = SLOW_DURATION
                     self.feedback_text = f"+{points}点！ スロー発動！(7秒)"
